@@ -45,6 +45,8 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px}
 .cand img{width:40px;height:40px;border-radius:4px;object-fit:cover;background:var(--panel2);flex:none}
 .cand .info{flex:1;min-width:0}.cand .info div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cand button{padding:5px 10px;font-size:13px}
+.cand button[data-play].on{border-color:var(--green);color:var(--green)}
+.player{padding:4px 0 8px}.player iframe{display:block;width:100%;height:80px;border:0;border-radius:12px}
 .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--panel2);color:var(--muted);margin-left:4px}
 .tag.good{color:var(--green)}.tag.warn{color:var(--amber)}
 .buy{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
@@ -548,7 +550,7 @@ function renderMissing(){
         ${c.img?`<img src="${esc(c.img)}" alt="">`:'<img alt="">'}
         <div class="info"><div>${esc(c.name)} ${c.exact?'<span class="tag good">igual</span>':''}${c.kind?`<span class="tag">${esc(c.kind)}</span>`:''}${!c.artistOk?'<span class="tag warn">outro artista</span>':''}</div>
           <div class="small muted">${esc(c.artists)} · ${esc(c.album)}${c.year?' ('+esc(c.year)+')':''}</div></div>
-        ${c.url?`<a class="small muted" href="${esc(c.url)}" target="_blank" rel="noopener">ouvir</a>`:''}
+        <button class="small" data-play="${esc(c.uri)}" title="Ouvir uma prévia aqui na página">▶ Ouvir</button>
         <button class="primary" data-add="${esc(it.id)}" data-uri="${esc(c.uri)}">Adicionar</button>
       </div>`).join('');
     return `<div class="miss">
@@ -678,7 +680,7 @@ function renderYt(){
         ${c.img?`<img src="${esc(c.img)}" alt="">`:'<img alt="">'}
         <div class="info"><div>${esc(c.name)} ${c.exact?'<span class="tag good">igual</span>':''}${c.kind?`<span class="tag">${esc(c.kind)}</span>`:''}${!c.artistOk?'<span class="tag warn">outro artista</span>':''}</div>
           <div class="small muted">${esc(c.artists)} · ${esc(c.album)}${c.year?' ('+esc(c.year)+')':''}</div></div>
-        ${c.url?`<a class="small muted" href="${esc(c.url)}" target="_blank" rel="noopener">ouvir</a>`:''}
+        <button class="small" data-play="${esc(c.uri)}" title="Ouvir uma prévia aqui na página">▶ Ouvir</button>
         <button class="primary" data-yadd="${esc(it.id)}" data-uri="${esc(c.uri)}">Adicionar</button>
       </div>`).join('');
     return `<div class="miss"><div class="yt">
@@ -733,6 +735,22 @@ function renderYt(){
     }catch(e){ yStatus('Erro ao adicionar: '+e.message,'err'); b.disabled=false; }
   });
 }
+
+
+/* ---------- Prévia (player do Spotify embutido) ---------- */
+// O Spotify não entrega mais o link de prévia (preview_url) para apps novos,
+// então usamos o player oficial embutido: toca 30 s, ou a música inteira se o navegador estiver logado no Spotify.
+document.addEventListener('click', e=>{
+  const b=e.target.closest('[data-play]'); if(!b) return;
+  const cand=b.closest('.cand'), open=cand.nextElementSibling?.classList.contains('player');
+  document.querySelectorAll('.player').forEach(p=>p.remove());
+  document.querySelectorAll('[data-play].on').forEach(x=>{ x.classList.remove('on'); x.textContent='▶ Ouvir'; });
+  if(open) return;
+  const id=(b.dataset.play.match(/^spotify:track:([A-Za-z0-9]+)$/)||[])[1]; if(!id) return;
+  const div=document.createElement('div'); div.className='player';
+  div.innerHTML=`<iframe src="https://open.spotify.com/embed/track/${id}?utm_source=generator&theme=0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" title="Prévia no Spotify"></iframe>`;
+  cand.after(div); b.classList.add('on'); b.textContent='■ Fechar';
+});
 
 /* ---------- Boot ---------- */
 (async () => {
