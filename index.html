@@ -289,9 +289,9 @@ async function loadTracks(id){
 }
 
 /* ---------- Comparison ---------- */
-const norm = s => (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')
+const norm = s => (s||'').toLowerCase().normalize('NFD').replace(/\p{M}/gu,'')
   .replace(/\s*[\(\[].*?(remaster|ao vivo|live|version|versao|edit|mono|stereo).*?[\)\]]/g,'')
-  .replace(/\s+-\s+.*(remaster|ao vivo|live|version|versao|edit).*$/,'').replace(/[^a-z0-9]+/g,' ').trim();
+  .replace(/\s+-\s+.*(remaster|ao vivo|live|version|versao|edit).*$/,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const firstArtist = t => norm(t.artists.split(',')[0]);
 function keyOf(t, fuzzy){ return fuzzy ? norm(t.name)+'|'+firstArtist(t) : t.uri; }
 
@@ -487,7 +487,7 @@ async function searchVariants(title, artist){
       const names=(tr.artists||[]).map(x=>x.name);
       const artistOk = !na || names.some(n=>{ const x=norm(n); return x===na || x.includes(na) || na.includes(x); });
       const tn=norm(cleanTitle(tr.name));
-      const titleOk = tn===nt || tn.includes(nt) || nt.includes(tn);
+      const titleOk = !!nt && !!tn && (tn===nt || tn.includes(nt) || nt.includes(tn));
       if(!titleOk) continue;
       const kind = kindOf(tr.name+' '+(tr.album?.name||''));
       const exact = artistOk && norm(tr.name)===norm(title) && (!kind || kind===kindOf(title));
@@ -607,10 +607,18 @@ function parseVideoTitle(raw, channel){
     .replace(/\s*[|｜].*$/,'')
     .replace(/\b(official|oficial)\s+(music\s+)?(video|vídeo|audio|áudio|clipe)\b/gi,'')
     .replace(/#\S+/g,'').replace(/\s{2,}/g,' ').trim();
-  const m=t.match(/^(.+?)\s+[-–—]\s+(.+)$/);
-  if(m) return {artist:m[1].trim(), title:m[2].trim()};
   const ch=(channel||'').replace(/\s*-\s*topic$/i,'').replace(/vevo$/i,'').replace(/\b(official|oficial)\b/gi,'').trim();
-  return {artist:ch, title:t};
+  // Título em duas línguas ("原題 - アーティスト / Title - Artist"): fica com a parte em letras latinas.
+  const split = x => { const m=x.match(/^(.+?)\s+[-–—]\s+(.+)$/); return m ? [m[1].trim(), m[2].trim()] : null; };
+  const halves=t.split(/\s+\/\s+/).map(split).filter(Boolean);
+  if(!halves.length) return {artist:ch, title:t};
+  // Em título de duas línguas, fica com a parte em letras latinas.
+  let [a,b] = halves.find(h=>!/[^\u0000-\u024f\s]/.test(h.join(' '))) || halves[halves.length-1];
+  // Normalmente é "Artista - Música"; se o lado direito (em qualquer língua) for o canal, a ordem é "Música - Artista".
+  const nc=norm(ch), base=x=>norm(x.replace(/\s+(feat\.?|ft\.?|featuring)\s.*$/i,''));
+  const isCh = x => { const y=base(x); return !!nc && !!y && (y===nc || nc.includes(y) || y.includes(nc)); };
+  if(halves.some(([l,r])=>isCh(r) && !isCh(l))) [a,b]=[b,a];
+  return {artist:a, title:b};
 }
 async function ytInfo(id){
   const r = await fetch('https://www.youtube.com/oembed?'+new URLSearchParams({url:'https://www.youtube.com/watch?v='+id, format:'json'}));
@@ -621,6 +629,12 @@ async function ytSearch(it){
   it.checking=true; renderYt();
   try{
     it.cands = await searchVariants(it.title, it.artist);
+    if(!it.cands.some(c=>c.artistOk) && it.artist && !it.swapTried){
+      // Talvez o título fosse "Música - Artista": tenta com a ordem trocada.
+      it.swapTried=true;
+      const alt = await searchVariants(it.artist, it.title);
+      if(alt.some(c=>c.artistOk)){ [it.title,it.artist]=[it.artist,it.title]; it.cands=alt; }
+    }
     it.status = it.cands.some(c=>c.artistOk) ? 'found' : it.cands.length ? 'other' : 'none';
   }finally{ it.checking=false; renderYt(); }
 }
@@ -677,6 +691,7 @@ function renderYt(){
         </div>
       </div></div>
       ${cands}
+      ${(it.status==='none'||it.status==='other') && it.title ? buyLinks(it) : ''}
     </div>`;
   }).join('');
   const find = id => ytItems.find(x=>x.id===id);
