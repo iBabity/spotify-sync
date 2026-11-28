@@ -1,0 +1,12 @@
+﻿# Logs e temporarios
+*.log
+*.tmp
+# Arquivos do sistema/editor
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+# Nunca versionar credenciais
+.env
+*.secret
