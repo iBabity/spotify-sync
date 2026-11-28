@@ -48,3 +48,7 @@ Na aba **Músicas que faltam** você anota músicas que não achou (nome + artis
 Cada resultado tem **Adicionar**, que coloca a faixa na playlist escolhida em "Adicionar na playlist" e tira a música da lista. Se nada for achado, aparecem links de busca em lojas oficiais (iTunes / Apple Music, Amazon Música, Bandcamp) para comprar a música.
 
 A lista fica salva no navegador (não some ao fechar a página). Músicas entram no Spotify com o tempo, então use **↻ Atualizar busca** de vez em quando para procurar todas de novo, ou **↻ Procurar** numa só.
+
+## 5. Do YouTube
+
+Na aba **Do YouTube**, cole o link de um vídeo de música (ou vários, um por linha), escolha a playlist e clique em **Procurar no Spotify**. A página lê o título do vídeo, separa música e artista e mostra o que achou no Spotify; clique em **Adicionar** na versão certa. Se o nome vier errado, corrija nos campos e clique em **↻ Procurar**. Se não achar, use **Anotar em Músicas que faltam**. Nada é baixado do YouTube.

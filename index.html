@@ -50,6 +50,11 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px}
 .buy{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .buy a{color:var(--fg);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;text-decoration:none}
 .buy a:hover{border-color:var(--green)}
+.yt{display:flex;gap:12px;align-items:flex-start}
+.yt>img{width:120px;height:68px;border-radius:6px;object-fit:cover;background:var(--panel2);flex:none}
+.yt .info{flex:1;min-width:0}
+.yt .row>label{flex:1 1 180px}
+textarea{font:inherit;color:var(--fg);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%;resize:vertical}
 .applyBar{position:sticky;bottom:0;z-index:5;margin:16px -16px -16px;padding:12px 16px;background:var(--panel);border-top:1px solid var(--line);border-radius:0 0 12px 12px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 </style>
 </head>
@@ -72,6 +77,7 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px}
   <nav class="nav hidden" id="nav">
     <button data-view="sync" class="on">Sincronizar playlists</button>
     <button data-view="missing">Músicas que faltam <span class="pill" id="nMiss">0</span></button>
+    <button data-view="youtube">Do YouTube</button>
   </nav>
 
   <div id="viewSync">
@@ -140,6 +146,24 @@ code{background:var(--panel2);padding:1px 5px;border-radius:4px}
     </div>
     <div class="status small" id="mStatus"></div>
     <div id="mList"></div>
+  </section>
+  </div>
+
+  <div id="viewYoutube" class="hidden">
+  <section class="card">
+    <h2>Do YouTube para o Spotify</h2>
+    <p class="small muted" style="margin-top:0">Cole o link de um vídeo de música do YouTube (ou vários, um por linha). A página lê só o título e o canal do vídeo, descobre o nome da música e do artista e procura no Spotify com a mesma busca da aba "Músicas que faltam". Nada é baixado do YouTube: a música entra na sua playlist pelo próprio Spotify.</p>
+    <label style="display:flex;flex-direction:column;gap:6px">Links do YouTube
+      <textarea id="yLinks" rows="3" placeholder="https://www.youtube.com/watch?v=...&#10;https://youtu.be/..." autocomplete="off"></textarea>
+    </label>
+    <div class="row" style="margin-top:12px">
+      <label>Adicionar na playlist
+        <select id="yDest"></select>
+      </label>
+      <button class="primary" id="yGo">Procurar no Spotify</button>
+    </div>
+    <div class="status small" id="yStatus"></div>
+    <div id="yList"></div>
   </section>
   </div>
 </main>
@@ -297,6 +321,8 @@ function fillSelects(){
   keep($('#dest'),'sp_dest'); keep($('#src'),'sp_src');
   $('#mDest').innerHTML = '<option value="">Selecione…</option>'+editable.map(opt).join('');
   keep($('#mDest'),'sp_mdest');
+  $('#yDest').innerHTML = '<option value="">Selecione…</option>'+editable.map(opt).join('');
+  keep($('#yDest'),'sp_ydest');
 }
 ['#dest','#src'].forEach(id=>$(id).addEventListener('change',e=>e.target.dataset.cur=e.target.value));
 async function refreshPlaylists(){
@@ -420,6 +446,7 @@ function showView(v){
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on', b.dataset.view===v));
   $('#viewSync').classList.toggle('hidden', v!=='sync');
   $('#viewMissing').classList.toggle('hidden', v!=='missing');
+  $('#viewYoutube').classList.toggle('hidden', v!=='youtube');
 }
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>showView(b.dataset.view));
 $('#mDest').addEventListener('change', e=>{ e.target.dataset.cur=e.target.value; store.set('sp_mdest', e.target.value); });
@@ -552,6 +579,136 @@ function renderMissing(){
       missing=missing.filter(m=>m.id!==it.id); saveMissing(); renderMissing();
       mStatus(`"${it.title}" adicionada em ${pname} e tirada da lista.`,'ok');
     }catch(e){ mStatus('Erro ao adicionar: '+e.message,'err'); b.disabled=false; }
+  });
+}
+
+/* ---------- Do YouTube ---------- */
+// Lê só os metadados públicos do vídeo (oEmbed do YouTube) e procura a música no Spotify.
+let ytItems = [];
+function yStatus(msg, cls=''){ const el=$('#yStatus'); el.className='status small '+cls; el.textContent=msg; }
+$('#yDest').addEventListener('change', e=>{ e.target.dataset.cur=e.target.value; store.set('sp_ydest', e.target.value); });
+
+function ytId(link){
+  let u; try{ u=new URL(link.trim()); }catch{ return null; }
+  const h=u.hostname.replace(/^(www|m|music)\./,'');
+  let id=null;
+  if(h==='youtu.be') id=u.pathname.slice(1).split('/')[0];
+  else if(h==='youtube.com' || h==='youtube-nocookie.com'){
+    id = u.searchParams.get('v') || (u.pathname.match(/^\/(?:shorts|embed|live|v)\/([^\/?#]+)/)||[])[1] || null;
+  }
+  return id && /^[\w-]{11}$/.test(id) ? id : null;
+}
+// "Artista - Música (Official Video) [HD]" -> {artist, title}
+function parseVideoTitle(raw, channel){
+  let t=(raw||'')
+    .replace(/[\(\[][^\)\]]*(official|oficial|video|vídeo|clipe|lyric|letra|audio|áudio|visualizer|hd|hq|4k|mv|legendado|tradução)[^\)\]]*[\)\]]/gi,'')
+    .replace(/\s*[|｜].*$/,'')
+    .replace(/\b(official|oficial)\s+(music\s+)?(video|vídeo|audio|áudio|clipe)\b/gi,'')
+    .replace(/#\S+/g,'').replace(/\s{2,}/g,' ').trim();
+  const m=t.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+  if(m) return {artist:m[1].trim(), title:m[2].trim()};
+  const ch=(channel||'').replace(/\s*-\s*topic$/i,'').replace(/vevo$/i,'').replace(/\b(official|oficial)\b/gi,'').trim();
+  return {artist:ch, title:t};
+}
+async function ytInfo(id){
+  const r = await fetch('https://www.youtube.com/oembed?'+new URLSearchParams({url:'https://www.youtube.com/watch?v='+id, format:'json'}));
+  if(!r.ok) throw new Error(r.status===401||r.status===403?'vídeo privado ou sem permissão de incorporação':r.status===404?'vídeo não encontrado':'erro '+r.status);
+  return r.json();
+}
+async function ytSearch(it){
+  it.checking=true; renderYt();
+  try{
+    it.cands = await searchVariants(it.title, it.artist);
+    it.status = it.cands.some(c=>c.artistOk) ? 'found' : it.cands.length ? 'other' : 'none';
+  }finally{ it.checking=false; renderYt(); }
+}
+$('#yGo').onclick = async () => {
+  const links=$('#yLinks').value.split(/\s+/).filter(Boolean);
+  if(!links.length){ yStatus('Cole pelo menos um link do YouTube.','err'); $('#yLinks').focus(); return; }
+  const ids=[...new Set(links.map(ytId))];
+  const bad=links.filter(l=>!ytId(l)).length;
+  const b=$('#yGo'); b.disabled=true;
+  try{
+    let n=0;
+    for(const id of ids.filter(Boolean)){
+      yStatus(`Lendo vídeo ${++n}/${ids.filter(Boolean).length}…`);
+      if(ytItems.some(x=>x.vid===id)) continue;
+      const it={id:rand(6), vid:id, url:'https://www.youtube.com/watch?v='+id, cands:[], status:'new'};
+      ytItems.unshift(it);
+      try{
+        const info=await ytInfo(id);
+        Object.assign(it,{video:info.title, channel:info.author_name, thumb:info.thumbnail_url}, parseVideoTitle(info.title, info.author_name));
+      }catch(e){ it.video='Vídeo '+id; it.error='Não consegui ler o título ('+e.message+'). Digite a música e o artista abaixo.'; it.title=''; it.artist=''; renderYt(); continue; }
+      await ytSearch(it);
+    }
+    $('#yLinks').value='';
+    yStatus(bad?`${bad} link(s) não parecem ser de vídeo do YouTube e foram ignorados.`:'Busca feita. Confira o nome e o artista e escolha a versão certa.', bad?'err':'ok');
+  }catch(e){ yStatus(e.message,'err'); }
+  finally{ b.disabled=false; }
+};
+function renderYt(){
+  if(!ytItems.length){ $('#yList').innerHTML=''; return; }
+  $('#yList').innerHTML = ytItems.map(it=>{
+    const badge = it.checking ? '<span class="tag">procurando…</span>'
+      : it.status==='found' ? '<span class="tag good">achei no Spotify</span>'
+      : it.status==='other' ? '<span class="tag warn">só de outro artista</span>'
+      : it.status==='none' ? '<span class="tag">não achei no Spotify</span>' : '';
+    const cands = (it.cands||[]).map(c=>`<div class="cand">
+        ${c.img?`<img src="${esc(c.img)}" alt="">`:'<img alt="">'}
+        <div class="info"><div>${esc(c.name)} ${c.exact?'<span class="tag good">igual</span>':''}${c.kind?`<span class="tag">${esc(c.kind)}</span>`:''}${!c.artistOk?'<span class="tag warn">outro artista</span>':''}</div>
+          <div class="small muted">${esc(c.artists)} · ${esc(c.album)}${c.year?' ('+esc(c.year)+')':''}</div></div>
+        ${c.url?`<a class="small muted" href="${esc(c.url)}" target="_blank" rel="noopener">ouvir</a>`:''}
+        <button class="primary" data-yadd="${esc(it.id)}" data-uri="${esc(c.uri)}">Adicionar</button>
+      </div>`).join('');
+    return `<div class="miss"><div class="yt">
+      ${it.thumb?`<img src="${esc(it.thumb)}" alt="">`:'<img alt="">'}
+      <div class="info">
+        <h3 style="margin:0;font-size:15px"><a href="${esc(it.url)}" target="_blank" rel="noopener" style="color:var(--fg)">${esc(it.video)}</a> ${badge}</h3>
+        <div class="small muted">${esc(it.channel||'')}</div>
+        ${it.error?`<div class="small err">${esc(it.error)}</div>`:''}
+        <div class="row" style="margin-top:8px">
+          <label class="small">Música<input data-yf="title" data-id="${esc(it.id)}" value="${esc(it.title)}" autocomplete="off"></label>
+          <label class="small">Artista<input data-yf="artist" data-id="${esc(it.id)}" value="${esc(it.artist)}" autocomplete="off"></label>
+          <button class="small" data-ysearch="${esc(it.id)}" ${it.checking?'disabled':''}>↻ Procurar</button>
+          ${it.status==='none'||it.status==='other'?`<button class="small" data-ymiss="${esc(it.id)}" title="Guardar na aba Músicas que faltam">Anotar em Músicas que faltam</button>`:''}
+          <button class="small" data-ydel="${esc(it.id)}">Tirar</button>
+        </div>
+      </div></div>
+      ${cands}
+    </div>`;
+  }).join('');
+  const find = id => ytItems.find(x=>x.id===id);
+  $('#yList').querySelectorAll('[data-yf]').forEach(el=>{
+    el.oninput=()=>{ const it=find(el.dataset.id); if(it) it[el.dataset.yf]=el.value; };
+    el.onkeydown=e=>{ if(e.key==='Enter') $('#yList').querySelector(`[data-ysearch="${el.dataset.id}"]`)?.click(); };
+  });
+  $('#yList').querySelectorAll('[data-ysearch]').forEach(b=>b.onclick=async()=>{
+    const it=find(b.dataset.ysearch); if(!it) return;
+    if(!it.title.trim()){ yStatus('Digite o nome da música.','err'); return; }
+    it.error='';
+    try{ await ytSearch(it); yStatus(`Busca atualizada para "${it.title}".`,'ok'); }catch(e){ yStatus(e.message,'err'); }
+  });
+  $('#yList').querySelectorAll('[data-ydel]').forEach(b=>b.onclick=()=>{ ytItems=ytItems.filter(x=>x.id!==b.dataset.ydel); renderYt(); });
+  $('#yList').querySelectorAll('[data-ymiss]').forEach(b=>b.onclick=()=>{
+    const it=find(b.dataset.ymiss); if(!it||!it.title.trim()) return;
+    if(!missing.some(m=>norm(m.title)===norm(it.title) && norm(m.artist)===norm(it.artist))){
+      missing.unshift({id:rand(6), title:it.title.trim(), artist:it.artist.trim(), status:it.status, cands:it.cands, checked:new Date().toISOString(), added:new Date().toISOString()});
+      saveMissing(); renderMissing();
+    }
+    ytItems=ytItems.filter(x=>x.id!==it.id); renderYt();
+    yStatus(`"${it.title}" anotada em Músicas que faltam.`,'ok');
+  });
+  $('#yList').querySelectorAll('[data-yadd]').forEach(b=>b.onclick=async()=>{
+    const dest=$('#yDest').value;
+    if(!dest){ yStatus('Escolha em qual playlist adicionar.','err'); $('#yDest').focus(); return; }
+    const it=find(b.dataset.yadd); if(!it) return;
+    b.disabled=true;
+    try{
+      await playlistCall(dest,'',{method:'POST',body:JSON.stringify({uris:[b.dataset.uri]})});
+      const pname=$('#yDest').selectedOptions[0].text.replace(/\s\(\d+\)$/,'');
+      ytItems=ytItems.filter(x=>x.id!==it.id); renderYt();
+      yStatus(`"${it.title}" adicionada em ${pname}.`,'ok');
+    }catch(e){ yStatus('Erro ao adicionar: '+e.message,'err'); b.disabled=false; }
   });
 }
 
