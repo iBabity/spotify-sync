@@ -459,6 +459,8 @@ function cleanTitle(t){
 }
 const cleanArtist = a => (a||'').split(/\s*(?:,|&|\be\b|\bx\b|\bfeat\.?|\bft\.?|\bpart\.?)\s*/i)[0].trim();
 const qq = s => s.replace(/"/g,'');
+// País da busca pelo idioma do navegador (market=from_token exigiria o escopo user-read-private).
+const MARKET = (((navigator.language||'').match(/-([A-Za-z]{2})$/)||[])[1]||'BR').toUpperCase();
 function kindOf(name){
   const n = norm(name), raw=(name||'').toLowerCase();
   if(/ao vivo|\blive\b|en vivo/.test(raw)) return 'ao vivo';
@@ -478,7 +480,7 @@ async function searchVariants(title, artist){
   const seen=new Map(), nt=norm(t), na=norm(a);
   for(const q of [...new Set(queries)]){
     let j;
-    try{ j = await api('/search?'+new URLSearchParams({q, type:'track', limit:'10', market:'from_token'})); }
+    try{ j = await api('/search?'+new URLSearchParams({q, type:'track', limit:'10', market:MARKET})); }
     catch(e){ if(e.status===400) continue; throw e; }
     for(const tr of (j.tracks?.items||[])){
       if(!tr || seen.has(tr.uri)) continue;
