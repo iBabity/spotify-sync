@@ -658,7 +658,12 @@ $('#yGo').onclick = async () => {
       await ytSearch(it);
     }
     $('#yLinks').value='';
-    yStatus(bad?`${bad} link(s) não parecem ser de vídeo do YouTube e foram ignorados.`:'Busca feita. Confira o nome e o artista e escolha a versão certa.', bad?'err':'ok');
+    const nf=ytItems.filter(x=>ids.includes(x.vid)).filter(x=>x.status==='none'||x.status==='other');
+    const msgs=[];
+    if(nf.length) msgs.push(`Não achei no Spotify: ${nf.map(x=>`"${x.title||x.video}"`).join(', ')}.`);
+    else msgs.push('Busca feita. Confira o nome e o artista e escolha a versão certa.');
+    if(bad) msgs.push(`${bad} link(s) não parecem ser de vídeo do YouTube e foram ignorados.`);
+    yStatus(msgs.join(' '), nf.length||bad?'err':'ok');
   }catch(e){ yStatus(e.message,'err'); }
   finally{ b.disabled=false; }
 };
