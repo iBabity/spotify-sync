@@ -35,6 +35,17 @@ Cada resultado tem um botão **Adicionar**, que coloca a faixa na playlist escol
 
 A lista fica salva no navegador. Como músicas novas entram no catálogo com o tempo, use **↻ Atualizar busca** de vez em quando para procurar todas de novo, ou **↻ Procurar** em uma só.
 
+### ▶️ Do YouTube
+Uma aba para trazer músicas que você achou no YouTube para o Spotify:
+
+- Cole um ou vários links de vídeo (`youtube.com/watch`, `youtu.be`, `shorts`, `music.youtube.com`).
+- A página lê só o título e o canal do vídeo pela API pública de oEmbed do YouTube, tira coisas como `(Official Video)`, `[HD]` e `| ...`, e separa **Artista - Música**.
+- Você pode corrigir o nome e o artista antes de procurar de novo.
+- A busca é a mesma da aba *Músicas que faltam*; cada resultado tem **Adicionar** para colocar na playlist escolhida.
+- Se não achar, dá para mandar a música para a aba *Músicas que faltam* com um clique.
+
+Nada é baixado nem convertido do YouTube: a música entra na playlist pelo próprio Spotify.
+
 ### 🖥️ Servidor local leve
 - `servidor.ps1` é um servidor mínimo em PowerShell (não precisa de Python nem Node).
 - Ouve **somente em `http://127.0.0.1:8888/`**, então não fica acessível por outros computadores da rede.
